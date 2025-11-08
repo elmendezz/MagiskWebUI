@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Magisk Web Admin (Termux)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            background-color: #000000;
+            color: #e1e3e6;
+        }
+        .tab-btn.active {
+            border-color: #4a80ff;
+            color: #89b4f8;
+        }
+        .hidden { display: none; }
+        #flash-console::-webkit-scrollbar { width: 8px; }
+        #flash-console::-webkit-scrollbar-track { background: #2a2b2e; border-radius: 4px; }
+        #flash-console::-webkit-scrollbar-thumb { background: #5f6368; border-radius: 4px; }
+        #flash-console::-webkit-scrollbar-thumb:hover { background: #9aa0a6; }
+        #eruda-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 9999;
+            background-color: #4a80ff;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            font-size: 10px;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            cursor: pointer;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+        #eruda-btn:hover { opacity: 1; }
+        
+        .refresh-btn {
+            background: none; border: none; color: #89b4f8;
+            cursor: pointer; opacity: 0.7; transition: opacity 0.2s, transform 0.2s;
+            display: inline-block;
+        }
+        .refresh-btn:hover { opacity: 1; }
+        .refresh-btn:active { transform: rotate(180deg); }
+    </style>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        gemini: {
+                            bg: '#000000',      
+                            card: '#2a2b2e',     
+                            border: '#3c4043',   
+                            accent: '#89b4f8',   
+                            accent_bg: '#4a80ff', 
+                            text_primary: '#e1e3e6', 
+                            text_secondary: '#9aa0a6', 
+                            console: '#1a1a1a',  
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="antialiased">
+
+    <button id="eruda-btn" onclick="toggleEruda()">Eruda</button>
+
+    <div class="container mx-auto p-4 md:p-8 max-w-5xl">
+
+        <!-- Encabezado -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-white mb-2">Magisk Web Admin</h1>
+            <p class="text-gemini-text_secondary text-sm">Ejecutándose desde el servidor local de Termux</p>
+            <p class="text-red-500 font-bold text-xs mt-2">¡ADVERTENCIA: SIN AUTENTICACIÓN!</p>
+        </header>
+
+        <!-- Navegación de Pestañas -->
+        <div class="flex justify-center border-b border-gemini-border mb-6">
+            <button class="tab-btn active text-lg font-medium py-3 px-6 border-b-2 transition-colors duration-200" data-tab="modules">Módulos</button>
+            <button class="tab-btn text-lg font-medium py-3 px-6 border-b-2 border-transparent text-gemini-text_secondary hover:text-gemini-accent transition-colors duration-200" data-tab="superuser">Superusuario</button>
+            <button class="tab-btn text-lg font-medium py-3 px-6 border-b-2 border-transparent text-gemini-text_secondary hover:text-gemini-accent transition-colors duration-200" data-tab="info">Info</button>
+        </div>
+
+        <main>
+            <!-- ================== PESTAÑA MÓDULOS ================== -->
+            <div id="modules-content" class="tab-pane space-y-6">
+                
+                <section class="bg-gemini-card p-6 rounded-lg shadow-lg border border-gemini-border">
+                    <h2 class="text-xl font-semibold mb-4 text-white">Instalar desde Almacenamiento</h2>
+                    <p class="text-gemini-text_secondary mb-4 text-sm">Selecciona un archivo .zip para flashear (¡Se ejecutará como root!).</p>
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <input type="file" id="module-file-input" class="flex-grow file:mr-4 file:py-2 file:px-4
+                            file:rounded-md file:border-0 file:text-sm file:font-semibold
+                            file:bg-gemini-border file:text-gemini-accent
+                            hover:file:bg-gray-600 transition-colors
+                            text-gemini-text_secondary" accept=".zip">
+                        <button id="install-btn" class="bg-gemini-accent_bg text-white font-semibold py-2 px-6 rounded-md hover:bg-blue-500 transition-shadow duration-200 shadow-md focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-opacity-75 disabled:opacity-50">
+                            Instalar
+                        </button>
+                    </div>
+                </section>
+                
+                <section class="bg-gemini-card p-6 rounded-lg shadow-lg border border-gemini-border">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold text-white">Módulos Instalados (Datos Reales)</h2>
+                        <button id="refresh-modules-btn" class="refresh-btn" title="Refrescar lista">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
+                                <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
+                                <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div id="installed-modules-list" class="divide-y divide-gemini-border">
+                        <p id="modules-loading-status" class="text-gemini-text_secondary text-center py-4">Cargando...</p>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ================== PESTAÑA SUPERUSUARIO ================== -->
+            <div id="superuser-content" class="tab-pane hidden">
+                <section class="bg-gemini-card p-6 rounded-lg shadow-lg border border-gemini-border">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold text-white">Administración de Superusuario (Datos Reales)</h2>
+                        <button id="refresh-su-btn" class="refresh-btn" title="Refrescar lista">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
+                                <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
+                                <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <p class="text-gemini-text_secondary text-sm mb-4">
+                        Mostrando apps desde <code class="text-xs bg-gemini-console p-1 rounded">/data/adb/su.db</code>.
+                        (0=Denegado, 1=Preguntar, 2=Permitido)
+                    </p>
+                    <div id="su-app-list" class="divide-y divide-gemini-border">
+                        <p id="su-loading-status" class="text-gemini-text_secondary text-center py-4">Cargando...</p>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ================== PESTAÑA INFO ================== -->
+            <div id="info-content" class="tab-pane hidden">
+                <section class="bg-gemini-card p-6 rounded-lg shadow-lg border border-gemini-border">
+                    <h2 class="text-xl font-semibold mb-4 text-white">Información del Sistema (Datos Reales)</h2>
+                    <ul id="magisk-info-list" class="space-y-3 text-gemini-text_secondary">
+                        <li class="flex justify-between">
+                            <span>Versión de Magisk:</span>
+                            <span id="info-magisk-version" class="font-medium text-gemini-accent">Cargando...</span>
+                        </li>
+                        <li class="flex justify-between">
+                            <span>Zygisk:</span>
+                            <span id="info-zygisk-status" class="font-medium text-gemini-accent">Cargando...</span>
+                        </li>
+                    </ul>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- ================== MODAL DE FLASHEO ================== -->
+    <div id="flash-modal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center p-4 hidden backdrop-blur-sm">
+        <div class="bg-gemini-card rounded-lg shadow-2xl max-w-2xl w-full overflow-hidden border border-gemini-border">
+            <header class="p-4 border-b border-gemini-border">
+                <h3 class="text-xl font-semibold text-white">Consola de Flasheo</h3>
+            </header>
+            <div class="p-6">
+                <p id="upload-status" class="text-gemini-accent mb-4 text-center text-lg"></p>
+                <div id="flash-console" class="bg-gemini-console text-white font-mono text-sm h-64 overflow-y-auto p-3 rounded-md border border-gemini-border">
+                    <!-- El contenido vendrá del servidor -->
+                </div>
+            </div>
+            <footer class="p-4 bg-gemini-card border-t border-gemini-border text-right">
+                <button id="close-modal-btn" class="bg-gemini-accent_bg text-white font-semibold py-2 px-5 rounded-md hover:bg-blue-500 transition-shadow duration-200 shadow-md focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-opacity-75 hidden">
+                    Hecho
+                </button>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ================== SCRIPT DE ERUDA ================== -->
+    <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
+    <script>
+        let erudaInitialized = false;
+        function toggleEruda() {
+            if (!erudaInitialized) {
+                eruda.init();
+                erudaInitialized = true;
+                eruda.show();
+            } else {
+                if (eruda._isShown) {
+                    eruda.hide();
+                } else {
+                    eruda.show();
+                }
+            }
+        }
+    </script>
+    <!-- ================================================== -->
+
+    <script>
+        // --- Funciones para cargar datos reales ---
+
+        async function loadInstalledModules() {
+            const listContainer = document.getElementById('installed-modules-list');
+            const loadingStatus = document.getElementById('modules-loading-status');
+            listContainer.innerHTML = '';
+            loadingStatus.textContent = "Cargando lista de módulos reales...";
+            loadingStatus.className = 'text-gemini-text_secondary text-center py-4';
+
+            try {
+                const response = await fetch('/list-modules');
+                const data = await response.json();
+                
+                if (!response.ok || data.error) {
+                    throw new Error(data.error || `Error del servidor: ${response.status}`);
+                }
+
+                loadingStatus.classList.add('hidden');
+
+                if (data.modules && data.modules.length > 0) {
+                    data.modules.forEach(moduleId => {
+                        const div = document.createElement('div');
+                        div.className = 'flex items-center justify-between py-4';
+                        div.innerHTML = `
+                            <div>
+                                <h3 class="font-semibold text-gemini-accent">${moduleId}</h3>
+                                <p class="text-sm text-gemini-text_secondary">ID del Módulo (Datos Reales)</p>
+                            </div>`;
+                        listContainer.appendChild(div);
+                    });
+                } else {
+                    loadingStatus.textContent = "No hay módulos instalados.";
+                    loadingStatus.classList.remove('hidden');
+                }
+            } catch (error) {
+                loadingStatus.textContent = `Error al cargar módulos: ${error.message}`;
+                loadingStatus.className = 'text-red-400 text-center py-4';
+            }
+        }
+
+        async function loadMagiskInfo() {
+            const versionEl = document.getElementById('info-magisk-version');
+            const zygiskEl = document.getElementById('info-zygisk-status');
+            versionEl.textContent = "Cargando...";
+            zygiskEl.textContent = "Cargando...";
+
+            try {
+                const response = await fetch('/get-magisk-info');
+                const data = await response.json();
+
+                if (!response.ok || data.error) {
+                    throw new Error(data.error || `Error del servidor: ${response.status}`);
+                }
+                
+                versionEl.textContent = data.version || "No detectada";
+                zygiskEl.textContent = data.zygisk || "No detectado";
+                if (data.zygisk === "Activado") {
+                    zygiskEl.className = 'font-medium text-green-400';
+                } else {
+                    zygiskEl.className = 'font-medium text-yellow-400';
+                }
+
+            } catch (error) {
+                versionEl.textContent = "Error";
+                zygiskEl.textContent = "Error";
+            }
+        }
+        
+        async function loadSuList() {
+            const listContainer = document.getElementById('su-app-list');
+            const loadingStatus = document.getElementById('su-loading-status');
+            listContainer.innerHTML = '';
+            loadingStatus.textContent = "Cargando lista de apps con SU...";
+            loadingStatus.className = 'text-gemini-text_secondary text-center py-4';
+
+            try {
+                const response = await fetch('/get-su-list');
+                const data = await response.json();
+                
+                if (!response.ok || data.error) {
+                    if (data.error && data.error.includes("sqlite3")) {
+                         throw new Error("Comando 'sqlite3' no encontrado en Termux. Instálalo con: pkg install sqlite3");
+                    }
+                    throw new Error(data.error || `Error del servidor: ${response.status}`);
+                }
+
+                loadingStatus.classList.add('hidden');
+                
+                if (data.apps && data.apps.length > 0) {
+                    data.apps.forEach(app => {
+                        const div = document.createElement('div');
+                        div.className = 'flex items-center justify-between py-4';
+                        let policyText, policyClass;
+                        switch(app.policy) {
+                            case 0: policyText = "Denegado"; policyClass = "text-red-400"; break;
+                            case 1: policyText = "Preguntar"; policyClass = "text-yellow-400"; break;
+                            case 2: policyText = "Permitido"; policyClass = "text-green-400"; break;
+                            default: policyText = "Desconocido"; policyClass = "text-gemini-text_secondary";
+                        }
+                        
+                        div.innerHTML = `
+                            <div>
+                                <h3 class="font-semibold text-gemini-accent">${app.package_name}</h3>
+                                <p class="text-sm text-gemini-text_secondary">UID: ${app.uid}</p>
+                            </div>
+                            <span class="font-medium ${policyClass}">${policyText}</span>`;
+                        listContainer.appendChild(div);
+                    });
+                } else {
+                    loadingStatus.textContent = "No hay aplicaciones con reglas de superusuario.";
+                    loadingStatus.classList.remove('hidden');
+                }
+            } catch (error) {
+                loadingStatus.textContent = `Error al cargar apps SU: ${error.message}`;
+                loadingStatus.className = 'text-red-400 text-center py-4';
+            }
+        }
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Cargar datos al iniciar ---
+            loadInstalledModules();
+            loadMagiskInfo();
+
+            // --- Lógica de Pestañas ---
+            const tabButtons = document.querySelectorAll('.tab-btn');
+            const tabPanes = document.querySelectorAll('.tab-pane');
+            tabButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const tabId = button.getAttribute('data-tab');
+                    tabButtons.forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    tabPanes.forEach(pane => {
+                        pane.id === `${tabId}-content` ? pane.classList.remove('hidden') : pane.classList.add('hidden');
+                    });
+                    
+                    // Cargar datos al cambiar a la pestaña
+                    if (tabId === 'modules') loadInstalledModules();
+                    if (tabId === 'superuser') loadSuList();
+                    if (tabId === 'info') loadMagiskInfo();
+                });
+            });
+
+            // --- Asignar botones de refrescar ---
+            document.getElementById('refresh-modules-btn').addEventListener('click', loadInstalledModules);
+            document.getElementById('refresh-su-btn').addEventListener('click', loadSuList);
+
+            // --- Lógica del Modal de Flasheo (SIN TOKEN) ---
+            const installBtn = document.getElementById('install-btn');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+            const modal = document.getElementById('flash-modal');
+            const fileInput = document.getElementById('module-file-input');
+            const uploadStatus = document.getElementById('upload-status');
+            const flashConsole = document.getElementById('flash-console');
+
+            closeModalBtn.addEventListener('click', () => {
+                modal.classList.add('hidden');
+                fileInput.value = '';
+                loadInstalledModules(); // Refrescar módulos después de instalar
+            });
+
+            installBtn.addEventListener('click', async () => {
+                if (fileInput.files.length === 0) {
+                    // ... (sin cambios)
+                    return;
+                }
+                
+                const file = fileInput.files[0];
+                const formData = new FormData();
+                formData.append('module', file);
+
+                modal.classList.remove('hidden');
+                closeModalBtn.classList.add('hidden');
+                installBtn.disabled = true;
+                flashConsole.innerHTML = '';
+                uploadStatus.textContent = `Enviando ${file.name} al servidor de Termux...`;
+
+                try {
+                    const response = await fetch('/install', {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`Error del servidor: ${response.statusText} (Status: ${response.status})`);
+                    }
+
+                    const result = await response.json();
+                    uploadStatus.textContent = result.status;
+                    
+                    const cleanLog = result.log.map(line => {
+                        return line.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    }).join('');
+
+                    flashConsole.innerHTML = cleanLog
+                        .replace(/&lt;span class=&#39;text-green-400&#39;&gt;/g, '<span class="text-green-400">')
+                        .replace(/&lt;span class=&#39;text-red-400&#39;&gt;/g, '<span class="text-red-400">')
+                        .replace(/&lt;span class=&#39;text-yellow-400&#39;&gt;/g, '<span class="text-yellow-400">')
+                        .replace(/&lt;span class=&#39;text-red-500&#39;&gt;/g, '<span class="text-red-500">')
+                        .replace(/&lt;\/span&gt;/g, '</span>')
+                        .replace(/&lt;br&gt;/g, '<br>');
+
+                    flashConsole.scrollTop = flashConsole.scrollHeight;
+
+                } catch (error) {
+                    uploadStatus.textContent = "Error de conexión con el servidor.";
+                    console.error("Error en fetch /install:", error);
+                    flashConsole.innerHTML = `<span class="text-red-400">Error: ${error.message}.<br><br>Revisa la consola de Eruda (botón 'Eruda') para más detalles.</span>`;
+                } finally {
+                    closeModalBtn.classList.remove('hidden');
+                    installBtn.disabled = false;
+                }
+            });
+        });
+    </script>
+</body>
+</html>
